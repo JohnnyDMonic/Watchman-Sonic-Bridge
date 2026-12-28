@@ -1,6 +1,6 @@
 # ESPHome Watchman Sonic to Zigbee2MQTT Bridge
 
-A **433.92 MHz FSK-to-Zigbee bridge** built on a **Seeed Studio XIAO ESP32-C6** and a **CC1101** transceiver. It receives wireless broadcasts from a **Watchman Sonic** (Kingspan / Sensor Systems / Apollo) ultrasonic heating oil tank level transmitter and exposes the readings directly to **Home Assistant** via **Zigbee2MQTT**—with Wi-Fi and Bluetooth disabled to avoid 2.4 GHz RF noise.
+A **433.92 MHz FSK-to-Zigbee bridge** built on a **Seeed Studio XIAO ESP32-C6** and a **CC1101** transceiver. It receives radio broadcasts from a **Watchman Sonic** (Kingspan / Sensor Systems / Apollo) ultrasonic heating oil tank level transmitter and exposes the readings directly to **Home Assistant** via **Zigbee2MQTT**—with Wi-Fi and Bluetooth disabled to avoid 2.4 GHz RF noise.
 
 ---
 
@@ -9,16 +9,21 @@ A **433.92 MHz FSK-to-Zigbee bridge** built on a **Seeed Studio XIAO ESP32-C6** 
 * **Zero Wi-Fi / BLE Interference:** Uses native ESPHome Zigbee (`esp-idf` framework) with Wi-Fi and Bluetooth omitted.
 * **Hardware FSK Reception:** Uses a 433.92 MHz CC1101 transceiver in 2-FSK mode (`1000 sym/s`, `25 kHz` deviation) with an edge-triggered `GDO0` Manchester + CRC-8 (`0x31`) decoder.
 * **Home Assistant UI Configuration:**
-  * **Tank Height (`cm`)**, **Tank Capacity (`L`)**, and **Sensor Offset / Turret Height (`cm`)** editable directly from the Home Assistant device page and persisted in flash.
+  * **Tank Height (`cm`)**, **Tank Width (`cm`)**, **Tank Length (`cm`)**, and **Sensor Offset / Turret Height (`cm`)** editable directly from the Home Assistant device page and persisted in flash. Allows calculation of remaining volume.
   * **Bind Transmitter** switch to pair with your specific tank sensor ID and ignore neighboring tanks.
-* **Temperature Compensation:** Normalizes ultrasonic air-gap speed-of-sound and kerosene thermal expansion to a **15 °C** baseline.
 * **Sensors Exposed to Zigbee2MQTT:**
   * Oil Air Gap (`cm`)
   * Tank Temperature (`°C`)
   * Oil Remaining (`%`)
   * Oil Volume (`L`)
   * Leak or Theft Alarm (`binary_sensor`)
-  * Diagnostic: Transmitter Bound, Minutes Since Last Packet, Valid Packets Received, and Bridge Uptime.
+  * Diagnostic: Transmitter Bound, Minutes Since Last Packet, and Valid Packets Received. Because the 433MHz radio packets are only received roughly every 15-120 minutes, and Home Assistant only logs events when values change (it can take a long time for an oil level to drop!), it's nice to be able to verify that the radio signal is still being received. The Minutes Since Last Packet can be used to display a warning on a dashboard (>24hrs for example).
+
+---
+
+## Future Improvements
+
+* **Temperature Compensation:** Normalize ultrasonic air-gap speed-of-sound and kerosene thermal expansion to a **15 °C** baseline.
 
 ---
 
@@ -44,16 +49,6 @@ A **433.92 MHz FSK-to-Zigbee bridge** built on a **Seeed Studio XIAO ESP32-C6** 
 | **Pin 8** | `GDO2` | *Not connected* | — |
 
 > **Warning:** Connect the CC1101 strictly to the **`3V3`** pin—never `5V`. Keep the 433 MHz antenna routed away from the XIAO's ceramic 2.4 GHz Zigbee antenna.
-
----
-
-## Installation & Flashing
-
-1. Install **ESPHome 2026.11+** (requires **Zigbee2MQTT v2.8.0+** for multi-endpoint ESPHome Zigbee discovery).
-2. Copy `watchman-sonic.yaml` and `watchman_decoder.h` into your ESPHome configuration directory.
-3. Connect the XIAO ESP32-C6 via USB-C and flash the firmware (`esphome run watchman-sonic.yaml`).
-4. Enable **Permit Join** in **Zigbee2MQTT** and power on the bridge.
-   * *To reset Zigbee credentials and re-pair at any time, hold the tiny **`B` (`GPIO9`)** button next to the USB-C port for **5 seconds**.*
 
 ---
 
