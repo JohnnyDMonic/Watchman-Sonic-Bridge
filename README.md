@@ -24,6 +24,7 @@ A **433.92 MHz FSK-to-Zigbee bridge** built on a **Seeed Studio XIAO ESP32-C6** 
 ## Future Improvements
 
 * **Temperature Compensation:** Normalize ultrasonic air-gap speed-of-sound and kerosene thermal expansion to a **15 °C** baseline.
+* **Low battery alarm:** The plug-in receiver from Watchman has an alarm when the sender battery is low, so it would be nice to be able to reverse-engineer this and include it.
 
 ---
 
