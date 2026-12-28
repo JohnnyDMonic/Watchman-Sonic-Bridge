@@ -1,0 +1,314 @@
+esphome:
+  name: watchman-zigbee
+  friendly_name: Watchman Sonic Bridge
+  includes:
+    - watchman_decoder.h
+  on_boot:
+    priority: 100
+    then:
+      - cc1101.begin_rx: radio_433
+      - lambda: |-
+          watchman::setup(1);  // GPIO1 connected to CC1101 GDO0
+          id(is_bound).publish_state(id(saved_unit_id) != 0);
+          if (id(saved_unit_id) != 0) {
+            char buf[12];
+            snprintf(buf, sizeof(buf), "%08X", id(saved_unit_id));
+            id(last_seen_id).publish_state(buf);
+          }
+
+esp32:
+  board: seeed_xiao_esp32c6
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+# Persist bound transmitter ID across reboots
+globals:
+  - id: saved_unit_id
+    type: uint32_t
+    restore_value: yes
+    initial_value: '0'
+  - id: mins_since_packet
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: packet_count
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+# Always-on Zigbee End Device (Wi-Fi and Bluetooth remain completely disabled)
+zigbee:
+  id: zb
+
+spi:
+  clk_pin: GPIO19
+  miso_pin: GPIO20
+  mosi_pin: GPIO18
+
+cc1101:
+  id: radio_433
+  cs_pin: GPIO0
+  frequency: 433.92MHz
+  modulation_type: 2-FSK
+  symbol_rate: 1000
+  fsk_deviation: 25kHz
+  filter_bandwidth: 100kHz
+  packet_mode: false
+
+# Poll decoder loop to process completed frames from the GDO0 ISR
+interval:
+  - interval: 50ms
+    then:
+      - lambda: |-
+          if (id(bind_mode).state && !id(last_seen_id).state.empty()) {
+            uint32_t new_id = (uint32_t)strtoul(id(last_seen_id).state.c_str(), nullptr, 16);
+            if (new_id != 0 && new_id != id(saved_unit_id)) {
+              id(saved_unit_id) = new_id;
+              id(is_bound).publish_state(true);
+              ESP_LOGI("watchman", "Captured candidate ID: %08X", new_id);
+            }
+          }
+          watchman::loop(id(oil_depth), id(oil_temp), id(oil_alarm), id(last_seen_id), id(saved_unit_id));
+
+          
+switch:
+  - platform: template
+    id: bind_mode
+    name: "Bind Transmitter"
+    entity_category: config
+    icon: "mdi:link-variant"
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    endpoint: 11
+    on_turn_on:
+      - lambda: |-
+          id(saved_unit_id) = 0;
+          id(last_seen_id).publish_state("");
+          id(is_bound).publish_state(false);
+          ESP_LOGI("watchman", "Bind mode enabled: cleared saved unit ID and sensor readings");
+
+binary_sensor:
+  - platform: gpio
+    pin:
+      number: GPIO9
+      ignore_strapping_warning: true
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    name: "Pair Button"
+    endpoint: 1
+    on_multi_click:
+      - timing:
+          - ON for at least 5s
+        then:
+          - zigbee.factory_reset:
+
+  - platform: template
+    id: oil_alarm
+    name: "Leak or Theft Alarm"
+    device_class: problem
+    endpoint: 4
+    report: force
+
+  - platform: template
+    id: is_bound
+    name: "Transmitter Bound"
+    entity_category: diagnostic
+    endpoint: 12
+    report: force
+    lambda: |-
+      return id(saved_unit_id) != 0;
+
+# Editable configuration items in Home Assistant's device Configuration UI
+number:
+  - platform: template
+    id: tank_height
+    device_class: distance
+    name: "Tank Height"
+    entity_category: config
+    unit_of_measurement: "cm"
+    icon: "mdi:arrow-expand-vertical"
+    mode: box
+    min_value: 20
+    max_value: 500
+    step: 1
+    initial_value: 120
+    optimistic: true
+    restore_value: true
+    endpoint: 7
+    on_value:
+      then:
+        - component.update: oil_percentage
+        - component.update: oil_volume
+    
+  - platform: template
+    id: tank_length
+    device_class: distance
+    name: "Tank Length"
+    entity_category: config
+    unit_of_measurement: "cm"
+    icon: "mdi:arrow-expand-horizontal"
+    mode: box
+    min_value: 20
+    max_value: 500
+    step: 1
+    initial_value: 180
+    optimistic: true
+    restore_value: true
+    endpoint: 8
+    on_value:
+      then:
+        - component.update: oil_percentage
+        - component.update: oil_volume
+
+  - platform: template
+    id: tank_width
+    device_class: distance
+    name: "Tank Width"
+    entity_category: config
+    unit_of_measurement: "cm"
+    icon: "mdi:arrow-left-right"
+    mode: box
+    min_value: 20
+    max_value: 500
+    step: 1
+    initial_value: 90
+    optimistic: true
+    restore_value: true
+    endpoint: 9
+    on_value:
+      then:
+        - component.update: oil_percentage
+        - component.update: oil_volume
+
+  - platform: template
+    id: sensor_offset
+    device_class: distance
+    name: "Sensor Offset"
+    entity_category: config
+    unit_of_measurement: "cm"
+    icon: "mdi:arrow-collapse-down"
+    mode: box
+    min_value: 0
+    max_value: 100
+    step: 1
+    initial_value: 13
+    optimistic: true
+    restore_value: true
+    endpoint: 10
+    on_value:
+      then:
+        - component.update: oil_percentage
+        - component.update: oil_volume
+
+text_sensor:
+  - platform: template
+    id: last_seen_id
+    name: "Bound Sensor ID"
+    internal: true
+
+sensor:
+  - platform: template
+    id: last_rx_minutes
+    name: "Minutes Since Last Packet"
+    entity_category: diagnostic
+    unit_of_measurement: "min"
+    icon: "mdi:clock-check-outline"
+    accuracy_decimals: 0
+    endpoint: 13
+    report: force
+    update_interval: 60s
+    lambda: |-
+      id(mins_since_packet) += 1;
+      return id(mins_since_packet);
+
+  - platform: template
+    id: rx_packet_count
+    name: "Valid Packets Received"
+    entity_category: diagnostic
+    icon: "mdi:counter"
+    accuracy_decimals: 0
+    endpoint: 14
+    report: force
+    update_interval: never
+    lambda: |-
+      return id(packet_count);
+
+  - platform: template
+    id: oil_depth
+    device_class: distance
+    name: "Oil Air Gap"
+    unit_of_measurement: "cm"
+    accuracy_decimals: 0
+    endpoint: 2
+    report: force
+    on_value:
+      then:
+        - if:
+            condition:
+              lambda: 'return x > 0;'
+            then:
+              - lambda: |-
+                  id(mins_since_packet) = 0;
+                  id(packet_count) += 1;
+              - component.update: last_rx_minutes
+              - component.update: rx_packet_count
+              - if:
+                  condition:
+                    switch.is_on: bind_mode
+                  then:
+                    - switch.turn_off: bind_mode
+        - component.update: oil_percentage
+        - component.update: oil_volume
+
+  - platform: template
+    id: oil_temp
+    name: "Tank Temperature"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    cluster: device_class
+    accuracy_decimals: 1
+    endpoint: 3
+    report: force
+
+  - platform: template
+    id: oil_percentage
+    name: "Oil Remaining"
+    unit_of_measurement: "%"
+    icon: "mdi:oil-level"
+    accuracy_decimals: 1
+    endpoint: 5
+    report: force
+    update_interval: never
+    lambda: |-
+      if (std::isnan(id(oil_depth).state) || id(oil_depth).state <= 0) return {};
+      float height = id(tank_height).state;
+      if (height <= 0.0f) return 0.0f;
+      float true_air_gap = id(oil_depth).state - id(sensor_offset).state;
+      float fill_cm = height - true_air_gap;
+      if (fill_cm < 0.0f) fill_cm = 0.0f;
+      if (fill_cm > height) fill_cm = height;
+      return (fill_cm / height) * 100.0f;
+
+  - platform: template
+    id: oil_volume
+    name: "Oil Volume"
+    unit_of_measurement: "L"
+    device_class: volume_storage
+    icon: "mdi:barrel"
+    accuracy_decimals: 0
+    endpoint: 6
+    report: force
+    update_interval: never
+    lambda: |-
+      if (std::isnan(id(oil_depth).state) || id(oil_depth).state <= 0) return {};
+      float height = id(tank_height).state;
+      float true_air_gap = id(oil_depth).state - id(sensor_offset).state;
+      float fill_cm = height - true_air_gap;
+      if (fill_cm < 0.0f) fill_cm = 0.0f;
+      if (fill_cm > height) fill_cm = height;
+      return (fill_cm * id(tank_length).state * id(tank_width).state) / 1000.0f;
