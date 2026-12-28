@@ -1,6 +1,6 @@
 # ESPHome Watchman Sonic to Zigbee2MQTT Bridge
 
-A low-interference **433.92 MHz FSK-to-Zigbee bridge** built on a **Seeed Studio XIAO ESP32-C6** and a **CC1101** transceiver. It receives wireless broadcasts from a **Watchman Sonic** (Kingspan / Sensor Systems / Apollo) ultrasonic heating oil tank level transmitter and exposes the readings directly to **Home Assistant** via **Zigbee2MQTT**—with Wi-Fi and Bluetooth completely disabled to avoid 2.4 GHz RF noise.
+A **433.92 MHz FSK-to-Zigbee bridge** built on a **Seeed Studio XIAO ESP32-C6** and a **CC1101** transceiver. It receives wireless broadcasts from a **Watchman Sonic** (Kingspan / Sensor Systems / Apollo) ultrasonic heating oil tank level transmitter and exposes the readings directly to **Home Assistant** via **Zigbee2MQTT**—with Wi-Fi and Bluetooth disabled to avoid 2.4 GHz RF noise.
 
 ---
 
@@ -61,8 +61,8 @@ A low-interference **433.92 MHz FSK-to-Zigbee bridge** built on a **Seeed Studio
 
 By default, the bridge ignores incoming packets until bound to a transmitter:
 
-1. In Home Assistant, open the **Watchman Sonic Bridge** device page and turn **Bind Transmitter** **ON** (this clears any previously saved ID and resets readings to `0`).
-2. Hold a magnet against the alignment mark on the side of your Watchman Sonic tank transmitter for **10–12 seconds** until the binding countdown completes (`0x51` → `0x5a`) and generates a new unit ID.
+1. In Home Assistant, open the **Watchman Sonic Bridge** device page and turn **Bind Transmitter** **ON** (this clears any previously saved ID).
+2. Hold a magnet against the alignment mark on the side of your Watchman Sonic tank transmitter for **10–12 seconds** until the binding countdown completes and generates a new unit ID.
 3. Remove the magnet. When the transmitter sends its first post-binding measurement packet, the bridge locks onto the new ID, updates **Transmitter Bound** to `Connected`, and automatically turns **Bind Transmitter** **OFF**.
 
 ---
